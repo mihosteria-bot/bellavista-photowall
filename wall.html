@@ -28,9 +28,52 @@
             width: 100%;
             height: 100vh;
 
+            position: relative;
+            overflow: hidden;
+
             display: flex;
             justify-content: center;
             align-items: center;
+
+            background: #000;
+        }
+
+        /* Fondo ambiental de la fotografía */
+        #photo-background-a,
+        #photo-background-b {
+            position: absolute;
+            inset: -30px;
+
+            background-position: center;
+            background-repeat: no-repeat;
+            background-size: cover;
+
+            filter: blur(25px);
+            transform: scale(1.08);
+
+            opacity: 0;
+
+            transition: opacity 1.2s ease-in-out;
+
+            z-index: 0;
+        }
+        
+
+        /* Fotografía principal */
+        #photo {
+            position: relative;
+
+            width: 100%;
+            height: 100vh;
+
+            object-fit: contain;
+
+            z-index: 1;
+
+            opacity: 1;
+            transition: opacity 1.2s ease-in-out;
+
+            display: block;
         }
 
         #photo {
@@ -64,7 +107,9 @@
 
             opacity: 1;
             transition: opacity 0.7s ease-in-out;
-        }       
+
+            z-index: 2;
+        }      
 
        
         #name {
@@ -82,12 +127,50 @@
         #message {
             font-size: 24px;
         }
+
+        #fullscreen-button {
+            position: fixed;
+
+            top: 20px;
+            right: 20px;
+
+            width: 44px;
+            height: 44px;
+
+            border: none;
+            border-radius: 50%;
+
+            background: rgba(0, 0, 0, 0.45);
+            color: white;
+
+            font-size: 24px;
+            line-height: 44px;
+
+            cursor: pointer;
+
+            z-index: 10;
+
+            opacity: 0.65;
+
+            transition:
+                opacity 0.3s ease,
+                background 0.3s ease;
+        }
+
+        #fullscreen-button:hover {
+            opacity: 1;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
     </style>
 </head>
 
 <body>
 
     <main id="photo-container">
+
+        <div id="photo-background-a"></div>
+        <div id="photo-background-b"></div>
 
         <img
             id="photo"
@@ -106,6 +189,10 @@
         <div id="message">
             Cargando fotografía...
         </div>
+
+        <button id="fullscreen-button" title="Pantalla completa">
+            ⛶
+        </button>
 
     </main>
 
@@ -132,6 +219,14 @@
     const photo =
         document.getElementById("photo");
 
+    const photoBackgroundA =
+        document.getElementById("photo-background-a");
+
+    const photoBackgroundB =
+        document.getElementById("photo-background-b");
+
+    let fondoActivo = "a";
+
     const name =
         document.getElementById("name");
 
@@ -144,6 +239,66 @@
     const message =
         document.getElementById("message");
 
+    const fullscreenButton =
+        document.getElementById("fullscreen-button");
+
+    let fullscreenTimeout;
+
+    function mostrarControles() {
+
+        fullscreenButton.style.opacity = "0.65";
+
+        clearTimeout(fullscreenTimeout);
+
+        fullscreenTimeout = setTimeout(() => {
+
+            fullscreenButton.style.opacity = "0";
+
+        }, 3000);
+    }
+
+    document.addEventListener(
+        "mousemove",
+        mostrarControles
+    );
+
+    document.addEventListener(
+        "touchstart",
+        mostrarControles
+    );
+
+    document.addEventListener(
+        "keydown",
+        mostrarControles
+    );
+
+    fullscreenButton.addEventListener(
+        "click",
+        async () => {
+
+            try {
+
+                if (!document.fullscreenElement) {
+
+                    await document.documentElement.requestFullscreen();
+
+                } else {
+
+                    await document.exitFullscreen();
+
+                }
+
+            } catch (error) {
+
+                console.error(
+                    "No se pudo cambiar a pantalla completa:",
+                    error
+                );
+
+            }
+
+        }
+    );   
 
     let fotos = [];
 
@@ -151,7 +306,7 @@
 
 
     // Tiempo entre fotografías
-    const TIEMPO_CAMBIO = 10000;
+    const TIEMPO_CAMBIO = 15000;
 
 
     async function cargarFotos() {
@@ -221,53 +376,213 @@
             fotos[indiceActual];
 
 
-        // Comenzar transición de salida
-        photo.style.opacity = "0";
+        // ==========================================
+        // PREPARAR LA NUEVA IMAGEN DE FONDO
+        // ==========================================
 
-        info.style.opacity = "0";
+        const nuevaImagen =
+            new Image();
 
-        setTimeout(() => {
 
-            // Cambiar fotografía
-            photo.src = foto.foto_url;
+        nuevaImagen.onload = () => {
 
-            // Cambiar información
-            name.textContent = foto.nombre;
+            let fondoNuevo;
+            let fondoAnterior;
 
-            if (foto.instagram && foto.instagram.trim() !== "") {
 
-                instagram.textContent = foto.instagram;
-                instagram.style.display = "block";
+            if (fondoActivo === "a") {
 
-                info.style.paddingBottom = "35px";
+                fondoNuevo =
+                    photoBackgroundB;
+
+                fondoAnterior =
+                    photoBackgroundA;
+
+                fondoActivo = "b";
 
             } else {
 
-                instagram.textContent = "";
-                instagram.style.display = "none";
+                fondoNuevo =
+                    photoBackgroundA;
 
-                info.style.paddingBottom = "55px";
+                fondoAnterior =
+                    photoBackgroundB;
+
+                fondoActivo = "a";
 
             }
 
-            info.style.opacity = "1";
+
+            // ==========================================
+            // PRIMERA FOTOGRAFÍA
+            // ==========================================
+
+            if (!photo.src || photo.src === window.location.href) {
+
+                fondoNuevo.style.backgroundImage =
+                    `url("${foto.foto_url}")`;
+
+                fondoNuevo.style.opacity = "1";
+
+                photo.src =
+                    foto.foto_url;
+
+                name.textContent =
+                    foto.nombre;
 
 
-            // Esperar a que la nueva imagen esté cargada
-            photo.onload = () => {
+                if (
+                    foto.instagram &&
+                    foto.instagram.trim() !== ""
+                ) {
 
-                photo.style.opacity = "1";
+                    instagram.textContent =
+                        foto.instagram;
 
-            };
+                    instagram.style.display =
+                        "block";
 
-        }, 1200);
+                    info.style.paddingBottom =
+                        "35px";
+
+                } else {
+
+                    instagram.textContent =
+                        "";
+
+                    instagram.style.display =
+                        "none";
+
+                    info.style.paddingBottom =
+                        "55px";
+                }
+
+
+                info.style.opacity =
+                    "1";
+
+
+                photo.onload = () => {
+
+                    photo.style.opacity =
+                        "1";
+
+                };
+
+
+                return;
+            }
+
+
+            // ==========================================
+            // TRANSICIÓN DE SALIDA
+            // ==========================================
+
+            photo.style.opacity =
+                "0";
+
+            info.style.opacity =
+                "0";
+
+            fondoAnterior.style.opacity =
+                "0";
+
+
+            setTimeout(() => {
+
+                // ======================================
+                // PREPARAR NUEVO FONDO
+                // ======================================
+
+                fondoNuevo.style.backgroundImage =
+                    `url("${foto.foto_url}")`;
+
+
+                // ======================================
+                // CAMBIAR INFORMACIÓN
+                // ======================================
+
+                name.textContent =
+                    foto.nombre;
+
+
+                if (
+                    foto.instagram &&
+                    foto.instagram.trim() !== ""
+                ) {
+
+                    instagram.textContent =
+                        foto.instagram;
+
+                    instagram.style.display =
+                        "block";
+
+                    info.style.paddingBottom =
+                        "35px";
+
+                } else {
+
+                    instagram.textContent =
+                        "";
+
+                    instagram.style.display =
+                        "none";
+
+                    info.style.paddingBottom =
+                        "55px";
+                }
+
+
+                // ======================================
+                // CAMBIAR FOTOGRAFÍA
+                // ======================================
+
+                photo.src =
+                    foto.foto_url;
+
+
+                info.style.opacity =
+                    "1";
+
+
+                // ======================================
+                // MOSTRAR NUEVO FONDO
+                // ======================================
+
+                fondoNuevo.style.opacity =
+                    "1";
+
+
+                // ======================================
+                // MOSTRAR NUEVA FOTOGRAFÍA
+                // ======================================
+
+                photo.onload = () => {
+
+                    photo.style.opacity =
+                        "1";
+
+                };
+
+
+            }, 1200);
+
+
+        };
+
+
+        // ==========================================
+        // COMENZAR CARGA DE LA NUEVA IMAGEN
+        // ==========================================
+
+        nuevaImagen.src =
+            foto.foto_url;
 
 
         console.log(
             "Mostrando fotografía:",
             foto.nombre
         );
-
     }
 
     setInterval(() => {

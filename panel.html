@@ -107,11 +107,36 @@
     </header>
 
 
-    <main id="photos-container">
+    <main>
 
-        <p id="message">
-            Cargando fotografías...
-        </p>
+        <section class="admin-section">
+
+            <h2>⏳ Fotografías pendientes</h2>
+
+            <div id="photos-container">
+
+                <p id="message">
+                    Cargando fotografías...
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <section class="admin-section">
+
+            <h2>✅ Fotografías aprobadas</h2>
+
+            <div id="approved-photos-container">
+
+                <p id="approved-message">
+                    Cargando fotografías aprobadas...
+                </p>
+
+            </div>
+
+        </section>
 
     </main>
 
@@ -141,6 +166,210 @@
         const message =
             document.getElementById("message");
 
+        const approvedContainer =
+            document.getElementById("approved-photos-container");
+
+        async function cargarFotosAprobadas() {
+
+            const {
+                data: fotosAprobadas,
+                error
+            } = await supabase
+                .from("fotos")
+                .select("*")
+                .eq("estado", "aprobada")
+                .order("created_at", {
+                    ascending: false
+                });
+
+
+            if (error) {
+
+                console.error(
+                    "Error cargando fotografías aprobadas:",
+                    error
+                );
+
+                approvedContainer.innerHTML =
+                    "<p>No se pudieron cargar las fotografías aprobadas.</p>";
+
+                return;
+            }
+
+
+            approvedContainer.innerHTML = "";
+
+
+            if (fotosAprobadas.length === 0) {
+
+                approvedContainer.innerHTML =
+                    "<p>No hay fotografías aprobadas.</p>";
+
+                return;
+            }
+
+
+            fotosAprobadas.forEach(foto => {
+
+                const card =
+                    document.createElement("div");
+
+                card.className = "photo-card";
+
+
+                card.innerHTML = `
+
+                    <img
+                        src="${foto.foto_url}"
+                        alt="Fotografía aprobada"
+                    >
+
+                    <div class="info">
+
+                        <p>
+                            <strong>Fotógrafo:</strong>
+                            ${foto.nombre}
+                        </p>
+
+                        <p>
+                            <strong>Instagram:</strong>
+                            ${foto.instagram || "No proporcionado"}
+                        </p>
+
+                        <p>
+                            <strong>Estado:</strong>
+                            ${foto.estado}
+                        </p>
+
+                    </div>
+
+                    <div class="buttons">
+
+                        ${
+                            foto.cloudinary_public_id
+                                ? `
+                                    <button
+                                        class="delete"
+                                        data-id="${foto.id}">
+                                        🗑️ ELIMINAR
+                                    </button>
+                                `
+                                : ""
+                        }
+
+                    </div>
+
+                `;
+
+
+                approvedContainer.appendChild(card);
+
+
+                // ==========================================
+                // BOTÓN ELIMINAR
+                // Solo existe para fotos con Cloudinary ID
+                // ==========================================
+
+                const deleteButton =
+                    card.querySelector(".delete");
+
+
+                if (deleteButton) {
+
+                    deleteButton.addEventListener(
+                        "click",
+                        async () => {
+
+                            const confirmar =
+                                confirm(
+                                    `¿Seguro que quieres eliminar la fotografía de ${foto.nombre}?`
+                                );
+
+
+                            if (!confirmar) {
+                                return;
+                            }
+
+
+                            deleteButton.disabled = true;
+
+                            deleteButton.textContent =
+                                "⏳ ELIMINANDO...";
+
+
+                            try {
+
+                                const {
+                                    data,
+                                    error
+                                } =
+                                    await supabase.functions.invoke(
+                                        "smart-action",
+                                        {
+                                            body: {
+                                                id: foto.id,
+
+                                                cloudinary_public_id:
+                                                    foto.cloudinary_public_id
+                                            }
+                                        }
+                                    );
+
+
+                                if (error) {
+
+                                    console.error(
+                                        "Error llamando a la función:",
+                                        error
+                                    );
+
+                                    throw new Error(
+                                        "No se pudo ejecutar la eliminación."
+                                    );
+                                }
+
+
+                                if (!data?.success) {
+
+                                    throw new Error(
+                                        data?.error ||
+                                        "No se pudo eliminar la fotografía."
+                                    );
+                                }
+
+
+                                // Eliminación exitosa
+                                card.remove();
+
+
+                            } catch (error) {
+
+                                console.error(
+                                    "Error eliminando fotografía:",
+                                    error
+                                );
+
+                                alert(
+                                    error.message ||
+                                    "No se pudo eliminar la fotografía."
+                                );
+
+
+                                deleteButton.disabled =
+                                    false;
+
+                                deleteButton.textContent =
+                                    "🗑️ ELIMINAR";
+                            }
+
+                        }
+                    );
+
+                }
+
+            });
+
+        }
 
         async function cargarFotos() {
 
@@ -316,6 +545,7 @@
 
 
         cargarFotos();
+        cargarFotosAprobadas();
 
     </script>
 
