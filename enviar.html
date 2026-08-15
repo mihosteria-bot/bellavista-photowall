@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Comparte tu fotografía | Bellavista</title>
+
+    <<link rel="stylesheet" href="form.css">
+</head>
+
+<body>
+
+    <main class="form-container">
+
+        <h1>📸 Comparte tu fotografía</h1>
+
+        <p class="form-description">
+            Comparte una fotografía de tu experiencia en Bellavista.
+        </p>
+
+        <form id="photo-form">
+
+            <label for="photo-upload">
+                Selecciona tu fotografía
+            </label>
+
+            <input 
+                type="file"
+                id="photo-upload"
+                accept="image/*"
+                required
+            >
+
+            <img id="photo-preview" alt="Vista previa de la fotografía">
+
+            <label for="visitor-name">
+                Tu nombre
+            </label>
+
+            <input 
+                type="text"
+                id="visitor-name"
+                placeholder="Ej. María González"
+                required
+            >
+
+            <label for="visitor-instagram">
+                Instagram <span class="optional">(opcional)</span>
+            </label>
+
+            <input 
+                type="text"
+                id="visitor-instagram"
+                placeholder="@tuusuario"
+            >
+
+            <button type="submit">
+                ENVIAR FOTOGRAFÍA
+            </button>
+
+        </form>
+
+        <p id="message"></p>
+
+    </main>
+
+<script type="module">
+
+    import { createClient }
+from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const SUPABASE_URL =
+    "https://jtpmemvcryalaakakafc.supabase.co";
+
+const SUPABASE_KEY =
+    "sb_publishable_XnSYMy1N25MuNiohKd72cQ_msxlrgvl";
+
+const supabase = createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+ console.log("Supabase listo");
+
+    const form = document.getElementById("photo-form");
+    const message = document.getElementById("message");
+
+    const photoUpload = document.getElementById("photo-upload");
+    const photoPreview = document.getElementById("photo-preview");
+
+
+    // Previsualización de la fotografía
+    photoUpload.addEventListener("change", function () {
+
+        const archivo = photoUpload.files[0];
+
+        if (archivo) {
+
+            const imagen = URL.createObjectURL(archivo);
+
+            photoPreview.src = imagen;
+            photoPreview.style.display = "block";
+        }
+
+    });
+
+
+    // Envío de la fotografía a Cloudinary
+    form.addEventListener("submit", async function (event) {
+
+        event.preventDefault();
+
+        const archivo = photoUpload.files[0];
+        const nombre = document.getElementById("visitor-name").value;
+        const instagram = document.getElementById("visitor-instagram").value;
+
+
+        // Comprobar que existe una fotografía
+        if (!archivo) {
+
+            message.textContent = "Por favor, selecciona una fotografía.";
+
+            return;
+        }
+
+
+        // Comprobar tamaño máximo: 10 MB
+        if (archivo.size > 10 * 1024 * 1024) {
+
+            message.textContent =
+                "La fotografía no puede pesar más de 10 MB.";
+
+            return;
+        }
+
+
+        // Mostrar estado
+        message.textContent = "Enviando fotografía...";
+
+
+        // Crear los datos que enviaremos
+        const formData = new FormData();
+
+        formData.append("file", archivo);
+
+        formData.append(
+            "upload_preset",
+            "bellavista_photos"
+        );
+
+
+        try {
+
+            const respuesta = await fetch(
+                "https://api.cloudinary.com/v1_1/ol11x7na/image/upload",
+                {
+                    method: "POST",
+                    body: formData
+                }
+            );
+
+
+            const datos = await respuesta.json();
+
+
+            if (!respuesta.ok) {
+
+                throw new Error(
+                    datos.error?.message || "Error al subir la fotografía."
+                );
+
+            }
+
+                    // Guardar información de la fotografía en Supabase
+        const { error: dbError } = await supabase
+            .from("fotos")
+            .insert({
+                nombre: nombre,
+                instagram: instagram,
+                foto_url: datos.secure_url,
+                estado: "pendiente"
+            });
+
+        if (dbError) {
+            console.error("Error guardando en Supabase:", dbError);
+            throw new Error("La fotografía se subió, pero no se pudo guardar la información.");
+        }
+
+            console.log("Fotografía subida:", datos);
+
+
+            message.textContent =
+                "¡Fotografía enviada correctamente!";
+
+
+            // Limpiar formulario
+            form.reset();
+
+            photoPreview.src = "";
+            photoPreview.style.display = "none";
+
+
+        } catch (error) {
+
+            console.error(error);
+
+            message.textContent =
+                "No se pudo enviar la fotografía. Inténtalo nuevamente.";
+
+        }
+
+    });
+
+</script>
+
+</body>
+
+</html>

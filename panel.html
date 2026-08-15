@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Panel - Bellavista Photo Wall</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #101710;
+            color: white;
+            min-height: 100vh;
+            padding: 40px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #c9d2c9;
+        }
+
+        #photos-container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        .photo-card {
+            background: #19231b;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+
+        .photo-card img {
+            display: block;
+            width: 100%;
+            max-height: 600px;
+            object-fit: contain;
+            border-radius: 10px;
+            background: #000;
+            margin-bottom: 20px;
+        }
+
+        .info {
+            margin-bottom: 20px;
+        }
+
+        .info p {
+            margin-bottom: 8px;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .approve {
+            background: #719b61;
+            color: white;
+        }
+
+        .reject {
+            background: #a84f4f;
+            color: white;
+        }
+
+        #message {
+            text-align: center;
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>📷 Bellavista Photo Wall</h1>
+
+        <p class="subtitle">
+            Panel de administración
+        </p>
+    </header>
+
+
+    <main id="photos-container">
+
+        <p id="message">
+            Cargando fotografías...
+        </p>
+
+    </main>
+
+
+    <script type="module">
+
+        import { createClient }
+        from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+
+        const SUPABASE_URL =
+            "https://jtpmemvcryalaakakafc.supabase.co";
+
+        const SUPABASE_KEY =
+            "sb_publishable_XnSYMy1N25MuNiohKd72cQ_msxlrgvl";
+
+
+        const supabase = createClient(
+            SUPABASE_URL,
+            SUPABASE_KEY
+        );
+
+
+        const container =
+            document.getElementById("photos-container");
+
+        const message =
+            document.getElementById("message");
+
+
+        async function cargarFotos() {
+
+            const {
+                data: fotos,
+                error
+            } = await supabase
+                .from("fotos")
+                .select("*")
+                .eq("estado", "pendiente")
+                .order("created_at", {
+                    ascending: false
+                });
+
+
+            if (error) {
+
+                console.error(
+                    "Error cargando fotografías:",
+                    error
+                );
+
+                message.textContent =
+                    "No se pudieron cargar las fotografías.";
+
+                return;
+            }
+
+
+            message.remove();
+
+
+            if (fotos.length === 0) {
+
+                container.innerHTML =
+                    "<p>No hay fotografías pendientes.</p>";
+
+                return;
+            }
+
+
+            fotos.forEach(foto => {
+
+                const card =
+                    document.createElement("div");
+
+                card.className = "photo-card";
+
+
+                card.innerHTML = `
+
+                    <img
+                        src="${foto.foto_url}"
+                        alt="Fotografía enviada"
+                    >
+
+                    <div class="info">
+
+                        <p>
+                            <strong>Fotógrafo:</strong>
+                            ${foto.nombre}
+                        </p>
+
+                        <p>
+                            <strong>Instagram:</strong>
+                            ${foto.instagram}
+                        </p>
+
+                        <p>
+                            <strong>Estado:</strong>
+                            ${foto.estado}
+                        </p>
+
+                    </div>
+
+                    <div class="buttons">
+
+                       <button class="approve" data-id="${foto.id}">
+                            ✅ APROBAR
+                        </button>
+
+                       <button class="reject" data-id="${foto.id}">
+                            ❌ RECHAZAR
+                        </button>
+
+                    </div>
+
+                `;
+
+
+                container.appendChild(card);
+
+                                // Botón APROBAR
+                const approveButton =
+                    card.querySelector(".approve");
+
+                approveButton.addEventListener("click", async () => {
+
+                    approveButton.disabled = true;
+
+                    const { error } = await supabase
+                        .from("fotos")
+                        .update({
+                            estado: "aprobada"
+                        })
+                        .eq("id", foto.id);
+
+
+                    if (error) {
+
+                        console.error(
+                            "Error aprobando fotografía:",
+                            error
+                        );
+
+                        alert(
+                            "No se pudo aprobar la fotografía."
+                        );
+
+                        approveButton.disabled = false;
+
+                        return;
+                    }
+
+
+                    // Quitar la tarjeta de pendientes
+                    card.remove();
+
+                });
+
+
+                // Botón RECHAZAR
+                const rejectButton =
+                    card.querySelector(".reject");
+
+                rejectButton.addEventListener("click", async () => {
+
+                    rejectButton.disabled = true;
+
+                    const { error } = await supabase
+                        .from("fotos")
+                        .update({
+                            estado: "rechazada"
+                        })
+                        .eq("id", foto.id);
+
+
+                    if (error) {
+
+                        console.error(
+                            "Error rechazando fotografía:",
+                            error
+                        );
+
+                        alert(
+                            "No se pudo rechazar la fotografía."
+                        );
+
+                        rejectButton.disabled = false;
+
+                        return;
+                    }
+
+
+                    // Quitar la tarjeta de pendientes
+                    card.remove();
+
+                });
+
+            });
+
+        }
+
+
+        cargarFotos();
+
+    </script>
+
+</body>
+</html>

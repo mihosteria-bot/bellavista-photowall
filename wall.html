@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Bellavista Photo Wall</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #000;
+            color: white;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #photo-container {
+            width: 100%;
+            height: 100vh;
+
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #photo {
+            width: 100%;
+            height: 100vh;
+            object-fit: contain;
+
+            opacity: 1;
+            transition: opacity 1.2s ease-in-out;
+        }
+
+        #info {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+
+            padding: 100px 30px 35px;
+
+            text-align: center;
+
+            background: linear-gradient(
+                to bottom,
+                rgba(0, 0, 0, 0),
+                rgba(0, 0, 0, 0.78)
+            );
+
+            text-shadow:
+                0 2px 5px rgba(0, 0, 0, 0.9),
+                0 0 10px rgba(0, 0, 0, 0.8);
+
+            opacity: 1;
+            transition: opacity 0.7s ease-in-out;
+        }       
+
+       
+        #name {
+            font-size: 26px;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        #instagram {
+            font-size: 18px;
+            margin-top: 7px;
+            opacity: 0.95;
+        }
+
+        #message {
+            font-size: 24px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main id="photo-container">
+
+        <img
+            id="photo"
+            src=""
+            alt="Fotografía de Bellavista"
+        >
+
+        <div id="info">
+
+            <div id="name"></div>
+
+            <div id="instagram"></div>
+
+        </div>
+
+        <div id="message">
+            Cargando fotografía...
+        </div>
+
+    </main>
+
+
+    <script type="module">
+
+    import { createClient }
+    from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+
+    const SUPABASE_URL =
+        "https://jtpmemvcryalaakakafc.supabase.co";
+
+    const SUPABASE_KEY =
+        "sb_publishable_XnSYMy1N25MuNiohKd72cQ_msxlrgvl";
+
+
+    const supabase = createClient(
+        SUPABASE_URL,
+        SUPABASE_KEY
+    );
+
+
+    const photo =
+        document.getElementById("photo");
+
+    const name =
+        document.getElementById("name");
+
+    const instagram =
+        document.getElementById("instagram");
+
+    const info =
+        document.getElementById("info");
+
+    const message =
+        document.getElementById("message");
+
+
+    let fotos = [];
+
+    let indiceActual = 0;
+
+
+    // Tiempo entre fotografías
+    const TIEMPO_CAMBIO = 10000;
+
+
+    async function cargarFotos() {
+
+        const {
+            data,
+            error
+        } = await supabase
+            .from("fotos")
+            .select("*")
+            .eq("estado", "aprobada")
+            .order("created_at", {
+                ascending: true
+            });
+
+
+        if (error) {
+
+            console.error(
+                "Error cargando fotografías:",
+                error
+            );
+
+            message.textContent =
+                "No se pudieron cargar las fotografías.";
+
+            return;
+
+        }
+
+        
+        const nuevasFotos = data || [];
+
+        if (nuevasFotos.length === 0) {
+            message.textContent =
+                "No hay fotografías aprobadas.";
+
+            return;
+        }
+
+        // Comprobar si cambió la lista de fotografías
+        const listaAnterior = fotos.map(foto => foto.id).join(",");
+        const listaNueva = nuevasFotos.map(foto => foto.id).join(",");
+
+        if (listaAnterior === listaNueva) {
+            return;
+        }
+
+       // La lista cambió
+        const primeraCarga = fotos.length === 0;
+
+        fotos = nuevasFotos;
+
+        message.style.display = "none";
+
+        if (primeraCarga) {
+            mostrarFoto();
+        }
+
+
+    }
+
+
+    function mostrarFoto() {
+
+        const foto =
+            fotos[indiceActual];
+
+
+        // Comenzar transición de salida
+        photo.style.opacity = "0";
+
+        info.style.opacity = "0";
+
+        setTimeout(() => {
+
+            // Cambiar fotografía
+            photo.src = foto.foto_url;
+
+            // Cambiar información
+            name.textContent = foto.nombre;
+
+            if (foto.instagram && foto.instagram.trim() !== "") {
+
+                instagram.textContent = foto.instagram;
+                instagram.style.display = "block";
+
+                info.style.paddingBottom = "35px";
+
+            } else {
+
+                instagram.textContent = "";
+                instagram.style.display = "none";
+
+                info.style.paddingBottom = "55px";
+
+            }
+
+            info.style.opacity = "1";
+
+
+            // Esperar a que la nueva imagen esté cargada
+            photo.onload = () => {
+
+                photo.style.opacity = "1";
+
+            };
+
+        }, 1200);
+
+
+        console.log(
+            "Mostrando fotografía:",
+            foto.nombre
+        );
+
+    }
+
+    setInterval(() => {
+
+        if (fotos.length > 1) {
+
+            indiceActual++;
+
+            if (indiceActual >= fotos.length) {
+                indiceActual = 0;
+            }
+
+            mostrarFoto();
+
+        }
+
+    }, TIEMPO_CAMBIO);
+
+
+    cargarFotos();
+
+    setInterval(() => {
+        cargarFotos();
+    }, 30000);
+        
+
+</script>
+
+</body>
+</html>
