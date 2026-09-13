@@ -107,111 +107,130 @@ const supabase = createClient(
     });
 
 
-    // Envío de la fotografía a Cloudinary
+    // Envío de la fotografía a Backblaze B2
     form.addEventListener("submit", async function (event) {
-
         event.preventDefault();
 
         const archivo = photoUpload.files[0];
         const nombre = document.getElementById("visitor-name").value;
         const instagram = document.getElementById("visitor-instagram").value;
 
-
         // Comprobar que existe una fotografía
         if (!archivo) {
-
             message.textContent = "Por favor, selecciona una fotografía.";
-
             return;
         }
-
 
         // Comprobar tamaño máximo: 10 MB
         if (archivo.size > 10 * 1024 * 1024) {
-
             message.textContent =
                 "La fotografía no puede pesar más de 10 MB.";
-
             return;
         }
-
 
         // Mostrar estado
         message.textContent = "Enviando fotografía...";
 
-
-        // Crear los datos que enviaremos
-        const formData = new FormData();
-
-        formData.append("file", archivo);
-
-        formData.append(
-            "upload_preset",
-            "bellavista_photos"
-        );
-
-
         try {
 
-            const respuesta = await fetch(
-                "https://api.cloudinary.com/v1_1/ol11x7na/image/upload",
+            // 1. Solicitar a Supabase una URL temporal de subida
+            const { data: uploadData, error: functionError } =
+                await supabase.functions.invoke(
+                    "create-b2-upload-url",
+                    {
+                        body: {
+                            fileName: archivo.name,
+                            contentType: archivo.type,
+                            size: archivo.size
+                        }
+                    }
+                );
+
+            if (functionError) {
+                console.error(
+                    "Error obteniendo URL de B2:",
+                    functionError
+                );
+                throw new Error(
+                    "No se pudo preparar la subida de la fotografía."
+                );
+            }
+
+            if (!uploadData?.success || !uploadData?.uploadUrl) {
+                console.error(
+                    "Respuesta incorrecta de B2:",
+                    uploadData
+                );
+                throw new Error(
+                    uploadData?.error ||
+                    "No se pudo obtener la URL de subida."
+                );
+            }
+
+            // 2. Subir la fotografía ORIGINAL directamente a Backblaze B2
+            const respuestaB2 = await fetch(
+                uploadData.uploadUrl,
                 {
-                    method: "POST",
-                    body: formData
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": archivo.type
+                    },
+                    body: archivo
                 }
             );
 
-
-            const datos = await respuesta.json();
-
-
-            if (!respuesta.ok) {
-
-                throw new Error(
-                    datos.error?.message || "Error al subir la fotografía."
+            if (!respuestaB2.ok) {
+                console.error(
+                    "Error subiendo a B2:",
+                    respuestaB2.status,
+                    respuestaB2.statusText
                 );
 
+                throw new Error(
+                    "No se pudo subir la fotografía."
+                );
             }
 
-                    // Guardar información de la fotografía en Supabase
-        const { error: dbError } = await supabase
-            .from("fotos")
-            .insert({
-                nombre: nombre,
-                instagram: instagram,
-                foto_url: datos.secure_url,
-                cloudinary_public_id: datos.public_id,
-                estado: "pendiente"
-            });
+            // 3. Guardar la información en Supabase
+            const { error: dbError } = await supabase
+                .from("fotos")
+                .insert({
+                    nombre: nombre,
+                    instagram: instagram,
+                    b2_file_name: uploadData.fileName,
+                    estado: "pendiente"
+                });
 
-        if (dbError) {
-            console.error("Error guardando en Supabase:", dbError);
-            throw new Error("La fotografía se subió, pero no se pudo guardar la información.");
-        }
+            if (dbError) {
+                console.error(
+                    "Error guardando en Supabase:",
+                    dbError
+                );
 
-            console.log("Fotografía subida:", datos);
+                throw new Error(
+                    "La fotografía se subió, pero no se pudo guardar la información."
+                );
+            }
 
+            console.log(
+                "Fotografía subida correctamente a B2:",
+                uploadData.fileName
+            );
 
             message.textContent =
                 "¡Fotografía enviada correctamente!";
 
-
             // Limpiar formulario
             form.reset();
-
             photoPreview.src = "";
             photoPreview.style.display = "none";
 
-
         } catch (error) {
-
             console.error(error);
 
             message.textContent =
                 "No se pudo enviar la fotografía. Inténtalo nuevamente.";
-
         }
-
     });
 
 </script>

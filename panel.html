@@ -169,6 +169,59 @@
         const approvedContainer =
             document.getElementById("approved-photos-container");
 
+
+        // =====================================================
+        // OBTENER URL TEMPORAL DE UNA FOTOGRAFÍA DE B2
+        // =====================================================
+
+        async function obtenerUrlB2(fileName) {
+
+            const { data, error } =
+                await supabase.functions.invoke(
+                    "get-b2-photo-url",
+                    {
+                        body: {
+                            fileName: fileName
+                        }
+                    }
+                );
+
+
+            if (error) {
+
+                console.error(
+                    "Error obteniendo URL de B2:",
+                    error
+                );
+
+                throw new Error(
+                    "No se pudo obtener la fotografía."
+                );
+            }
+
+
+            if (!data?.success || !data?.url) {
+
+                console.error(
+                    "Respuesta incorrecta de B2:",
+                    data
+                );
+
+                throw new Error(
+                    data?.error ||
+                    "No se pudo obtener la fotografía."
+                );
+            }
+
+
+            return data.url;
+        }
+
+
+        // =====================================================
+        // FOTOGRAFÍAS APROBADAS
+        // =====================================================
+
         async function cargarFotosAprobadas() {
 
             const {
@@ -178,6 +231,7 @@
                 .from("fotos")
                 .select("*")
                 .eq("estado", "aprobada")
+                .not("b2_file_name", "is", null)
                 .order("created_at", {
                     ascending: false
                 });
@@ -209,7 +263,7 @@
             }
 
 
-            fotosAprobadas.forEach(foto => {
+            for (const foto of fotosAprobadas) {
 
                 const card =
                     document.createElement("div");
@@ -217,159 +271,199 @@
                 card.className = "photo-card";
 
 
-                card.innerHTML = `
+                const img =
+                    document.createElement("img");
 
-                    <img
-                        src="${foto.foto_url}"
-                        alt="Fotografía aprobada"
-                    >
+                img.alt =
+                    "Fotografía aprobada";
 
-                    <div class="info">
 
-                        <p>
-                            <strong>Fotógrafo:</strong>
-                            ${foto.nombre}
-                        </p>
+                const info =
+                    document.createElement("div");
 
-                        <p>
-                            <strong>Instagram:</strong>
-                            ${foto.instagram || "No proporcionado"}
-                        </p>
+                info.className = "info";
 
-                        <p>
-                            <strong>Estado:</strong>
-                            ${foto.estado}
-                        </p>
 
-                    </div>
+                info.innerHTML = `
 
-                    <div class="buttons">
+                    <p>
+                        <strong>Fotógrafo:</strong>
+                        ${foto.nombre}
+                    </p>
 
-                        ${
-                            foto.cloudinary_public_id
-                                ? `
-                                    <button
-                                        class="delete"
-                                        data-id="${foto.id}">
-                                        🗑️ ELIMINAR
-                                    </button>
-                                `
-                                : ""
-                        }
+                    <p>
+                        <strong>Instagram:</strong>
+                        ${foto.instagram || "No proporcionado"}
+                    </p>
 
-                    </div>
+                    <p>
+                        <strong>Estado:</strong>
+                        ${foto.estado}
+                    </p>
 
                 `;
 
 
-                approvedContainer.appendChild(card);
-
-
-                // ==========================================
+                // =================================================
                 // BOTÓN ELIMINAR
-                // Solo existe para fotos con Cloudinary ID
-                // ==========================================
+                // =================================================
+
+                const buttons =
+                    document.createElement("div");
+
+                buttons.className =
+                    "buttons";
+
 
                 const deleteButton =
-                    card.querySelector(".delete");
+                    document.createElement("button");
+
+                deleteButton.className =
+                    "reject";
+
+                deleteButton.textContent =
+                    "🗑️ ELIMINAR";
 
 
-                if (deleteButton) {
+                deleteButton.addEventListener(
+                    "click",
+                    async () => {
 
-                    deleteButton.addEventListener(
-                        "click",
-                        async () => {
-
-                            const confirmar =
-                                confirm(
-                                    `¿Seguro que quieres eliminar la fotografía de ${foto.nombre}?`
-                                );
+                        const confirmar =
+                            confirm(
+                                `¿Seguro que quieres eliminar definitivamente la fotografía de ${foto.nombre}?\n\nEsta acción eliminará la fotografía de B2 y su registro.`
+                            );
 
 
-                            if (!confirmar) {
-                                return;
-                            }
+                        if (!confirmar) {
+                            return;
+                        }
 
 
-                            deleteButton.disabled = true;
+                        deleteButton.disabled =
+                            true;
 
-                            deleteButton.textContent =
-                                "⏳ ELIMINANDO...";
-
-
-                            try {
-
-                                const {
-                                    data,
-                                    error
-                                } =
-                                    await supabase.functions.invoke(
-                                        "smart-action",
-                                        {
-                                            body: {
-                                                id: foto.id,
-
-                                                cloudinary_public_id:
-                                                    foto.cloudinary_public_id
-                                            }
-                                        }
-                                    );
+                        deleteButton.textContent =
+                            "⏳ ELIMINANDO...";
 
 
-                                if (error) {
+                        try {
 
-                                    console.error(
-                                        "Error llamando a la función:",
-                                        error
-                                    );
-
-                                    throw new Error(
-                                        "No se pudo ejecutar la eliminación."
-                                    );
+                            const {
+                                data,
+                                error
+                            } = await supabase.functions.invoke(
+                                "delete-b2-photo",
+                                {
+                                    body: {
+                                        id: foto.id,
+                                        b2_file_name: foto.b2_file_name
+                                    }
                                 }
+                            );
 
 
-                                if (!data?.success) {
-
-                                    throw new Error(
-                                        data?.error ||
-                                        "No se pudo eliminar la fotografía."
-                                    );
-                                }
-
-
-                                // Eliminación exitosa
-                                card.remove();
-
-
-                            } catch (error) {
+                            if (error) {
 
                                 console.error(
                                     "Error eliminando fotografía:",
                                     error
                                 );
 
-                                alert(
-                                    error.message ||
-                                    "No se pudo eliminar la fotografía."
+                                throw new Error(
+                                    "No se pudo ejecutar la función de eliminación."
                                 );
-
-
-                                deleteButton.disabled =
-                                    false;
-
-                                deleteButton.textContent =
-                                    "🗑️ ELIMINAR";
                             }
 
+
+                            if (!data?.success) {
+
+                                console.error(
+                                    "Respuesta de eliminación:",
+                                    data
+                                );
+
+                                throw new Error(
+                                    data?.error ||
+                                    "No se pudo eliminar la fotografía."
+                                );
+                            }
+
+
+                            card.remove();
+
+
+                            alert(
+                                "Fotografía eliminada correctamente."
+                            );
+
+
+                        } catch (error) {
+
+                            console.error(
+                                "Error eliminando fotografía:",
+                                error
+                            );
+
+                            alert(
+                                error.message ||
+                                "No se pudo eliminar la fotografía."
+                            );
+
+
+                            deleteButton.disabled =
+                                false;
+
+                            deleteButton.textContent =
+                                "🗑️ ELIMINAR";
+
                         }
+
+                    }
+                );
+
+
+                buttons.appendChild(
+                    deleteButton
+                );
+
+
+                card.appendChild(img);
+                card.appendChild(info);
+                card.appendChild(buttons);
+
+
+                try {
+
+                    img.src =
+                        await obtenerUrlB2(
+                            foto.b2_file_name
+                        );
+
+                } catch (error) {
+
+                    console.error(
+                        "No se pudo cargar la fotografía:",
+                        error
                     );
 
+                    img.alt =
+                        "No se pudo cargar la fotografía.";
+
+                    img.style.display =
+                        "none";
                 }
 
-            });
+
+                approvedContainer.appendChild(card);
+            }
 
         }
+
+
+        // =====================================================
+        // FOTOGRAFÍAS PENDIENTES
+        // =====================================================
 
         async function cargarFotos() {
 
@@ -380,6 +474,7 @@
                 .from("fotos")
                 .select("*")
                 .eq("estado", "pendiente")
+                .not("b2_file_name", "is", null)
                 .order("created_at", {
                     ascending: false
                 });
@@ -411,7 +506,7 @@
             }
 
 
-            fotos.forEach(foto => {
+            for (const foto of fotos) {
 
                 const card =
                     document.createElement("div");
@@ -419,130 +514,232 @@
                 card.className = "photo-card";
 
 
-                card.innerHTML = `
+                const img =
+                    document.createElement("img");
 
-                    <img
-                        src="${foto.foto_url}"
-                        alt="Fotografía enviada"
-                    >
+                img.alt =
+                    "Fotografía enviada";
 
-                    <div class="info">
 
-                        <p>
-                            <strong>Fotógrafo:</strong>
-                            ${foto.nombre}
-                        </p>
+                const info =
+                    document.createElement("div");
 
-                        <p>
-                            <strong>Instagram:</strong>
-                            ${foto.instagram}
-                        </p>
+                info.className = "info";
 
-                        <p>
-                            <strong>Estado:</strong>
-                            ${foto.estado}
-                        </p>
 
-                    </div>
+                info.innerHTML = `
 
-                    <div class="buttons">
+                    <p>
+                        <strong>Fotógrafo:</strong>
+                        ${foto.nombre}
+                    </p>
 
-                       <button class="approve" data-id="${foto.id}">
-                            ✅ APROBAR
-                        </button>
+                    <p>
+                        <strong>Instagram:</strong>
+                        ${foto.instagram || "No proporcionado"}
+                    </p>
 
-                       <button class="reject" data-id="${foto.id}">
-                            ❌ RECHAZAR
-                        </button>
-
-                    </div>
+                    <p>
+                        <strong>Estado:</strong>
+                        ${foto.estado}
+                    </p>
 
                 `;
 
 
+                const buttons =
+                    document.createElement("div");
+
+                buttons.className =
+                    "buttons";
+
+
+                // =================================================
+                // BOTÓN APROBAR
+                // =================================================
+
+                const approveButton =
+                    document.createElement("button");
+
+                approveButton.className =
+                    "approve";
+
+                approveButton.textContent =
+                    "✅ APROBAR";
+
+
+                approveButton.addEventListener(
+                    "click",
+                    async () => {
+
+                        approveButton.disabled =
+                            true;
+
+                        approveButton.textContent =
+                            "⏳ APROBANDO...";
+
+
+                        const { error } =
+                            await supabase
+                                .from("fotos")
+                                .update({
+                                    estado: "aprobada"
+                                })
+                                .eq("id", foto.id);
+
+
+                        if (error) {
+
+                            console.error(
+                                "Error aprobando fotografía:",
+                                error
+                            );
+
+                            alert(
+                                "No se pudo aprobar la fotografía."
+                            );
+
+                            approveButton.disabled =
+                                false;
+
+                            approveButton.textContent =
+                                "✅ APROBAR";
+
+                            return;
+                        }
+
+
+                        card.remove();
+
+                        // Actualizar sección de aprobadas
+                        cargarFotosAprobadas();
+
+                    }
+                );
+
+
+                // =================================================
+                // BOTÓN RECHAZAR
+                // =================================================
+
+                const rejectButton =
+                    document.createElement("button");
+
+                rejectButton.className =
+                    "reject";
+
+                rejectButton.textContent =
+                    "❌ RECHAZAR";
+
+
+                rejectButton.addEventListener(
+                    "click",
+                    async () => {
+
+                        const confirmar =
+                            confirm(
+                                `¿Seguro que quieres rechazar la fotografía de ${foto.nombre}?`
+                            );
+
+
+                        if (!confirmar) {
+                            return;
+                        }
+
+
+                        rejectButton.disabled =
+                            true;
+
+                        rejectButton.textContent =
+                            "⏳ RECHAZANDO...";
+
+
+                        const { error } =
+                            await supabase
+                                .from("fotos")
+                                .update({
+                                    estado: "rechazada"
+                                })
+                                .eq("id", foto.id);
+
+
+                        if (error) {
+
+                            console.error(
+                                "Error rechazando fotografía:",
+                                error
+                            );
+
+                            alert(
+                                "No se pudo rechazar la fotografía."
+                            );
+
+                            rejectButton.disabled =
+                                false;
+
+                            rejectButton.textContent =
+                                "❌ RECHAZAR";
+
+                            return;
+                        }
+
+
+                        card.remove();
+
+                    }
+                );
+
+
+                buttons.appendChild(
+                    approveButton
+                );
+
+                buttons.appendChild(
+                    rejectButton
+                );
+
+
+                card.appendChild(img);
+                card.appendChild(info);
+                card.appendChild(buttons);
+
+
                 container.appendChild(card);
 
-                                // Botón APROBAR
-                const approveButton =
-                    card.querySelector(".approve");
 
-                approveButton.addEventListener("click", async () => {
+                // =================================================
+                // CARGAR IMAGEN DESDE B2
+                // =================================================
 
-                    approveButton.disabled = true;
+                try {
 
-                    const { error } = await supabase
-                        .from("fotos")
-                        .update({
-                            estado: "aprobada"
-                        })
-                        .eq("id", foto.id);
-
-
-                    if (error) {
-
-                        console.error(
-                            "Error aprobando fotografía:",
-                            error
+                    img.src =
+                        await obtenerUrlB2(
+                            foto.b2_file_name
                         );
 
-                        alert(
-                            "No se pudo aprobar la fotografía."
-                        );
+                } catch (error) {
 
-                        approveButton.disabled = false;
+                    console.error(
+                        "No se pudo cargar la fotografía:",
+                        error
+                    );
 
-                        return;
-                    }
+                    img.alt =
+                        "No se pudo cargar la fotografía.";
 
+                    img.style.display =
+                        "none";
+                }
 
-                    // Quitar la tarjeta de pendientes
-                    card.remove();
-
-                });
-
-
-                // Botón RECHAZAR
-                const rejectButton =
-                    card.querySelector(".reject");
-
-                rejectButton.addEventListener("click", async () => {
-
-                    rejectButton.disabled = true;
-
-                    const { error } = await supabase
-                        .from("fotos")
-                        .update({
-                            estado: "rechazada"
-                        })
-                        .eq("id", foto.id);
-
-
-                    if (error) {
-
-                        console.error(
-                            "Error rechazando fotografía:",
-                            error
-                        );
-
-                        alert(
-                            "No se pudo rechazar la fotografía."
-                        );
-
-                        rejectButton.disabled = false;
-
-                        return;
-                    }
-
-
-                    // Quitar la tarjeta de pendientes
-                    card.remove();
-
-                });
-
-            });
+            }
 
         }
 
+
+        // =====================================================
+        // INICIAR PANEL
+        // =====================================================
 
         cargarFotos();
         cargarFotosAprobadas();

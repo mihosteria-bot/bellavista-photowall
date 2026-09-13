@@ -242,6 +242,29 @@
     const fullscreenButton =
         document.getElementById("fullscreen-button");
 
+    // =====================================================
+    // OBTENER URL TEMPORAL DE UNA FOTOGRAFÍA DE B2
+    // =====================================================
+
+    async function obtenerUrlB2(fileName) {
+
+        if (!fileName) {
+            throw new Error(
+                "No se indicó el nombre de la fotografía."
+            );
+        }
+
+        const urlLocal =
+            "http://192.168.0.104/" + fileName;
+
+        console.log(
+            "URL local de la fotografía:",
+            urlLocal
+        );
+
+        return urlLocal;
+    }
+
     let fullscreenTimeout;
 
     function mostrarControles() {
@@ -318,6 +341,7 @@
             .from("fotos")
             .select("*")
             .eq("estado", "aprobada")
+            .not("b2_file_name", "is", null)
             .order("created_at", {
                 ascending: true
             });
@@ -340,7 +364,34 @@
         
         const nuevasFotos = data || [];
 
-        if (nuevasFotos.length === 0) {
+        const fotosConUrl = [];
+
+        for (const foto of nuevasFotos) {
+
+            try {
+
+                const url = await obtenerUrlB2(
+                    foto.b2_file_name
+                );
+
+                fotosConUrl.push({
+                    ...foto,
+                    foto_url_b2: url
+                });
+
+            } catch (error) {
+
+                console.error(
+                    "No se pudo obtener la URL de B2 para:",
+                    foto.nombre,
+                    error
+                );
+
+            }
+
+        }
+
+        if (fotosConUrl.length === 0) {
             message.textContent =
                 "No hay fotografías aprobadas.";
 
@@ -349,16 +400,16 @@
 
         // Comprobar si cambió la lista de fotografías
         const listaAnterior = fotos.map(foto => foto.id).join(",");
-        const listaNueva = nuevasFotos.map(foto => foto.id).join(",");
+        const listaNueva = fotosConUrl.map(foto => foto.id).join(",");
 
         if (listaAnterior === listaNueva) {
             return;
         }
 
-       // La lista cambió
+        // La lista cambió
         const primeraCarga = fotos.length === 0;
 
-        fotos = nuevasFotos;
+        fotos = fotosConUrl;
 
         message.style.display = "none";
 
@@ -385,6 +436,10 @@
 
 
         nuevaImagen.onload = () => {
+
+        console.log(
+            "Imagen B2 cargada correctamente"
+        );
 
             let fondoNuevo;
             let fondoAnterior;
@@ -420,12 +475,12 @@
             if (!photo.src || photo.src === window.location.href) {
 
                 fondoNuevo.style.backgroundImage =
-                    `url("${foto.foto_url}")`;
+                    `url("${foto.foto_url_b2}")`;
 
                 fondoNuevo.style.opacity = "1";
 
                 photo.src =
-                    foto.foto_url;
+                    foto.foto_url_b2;
 
                 name.textContent =
                     foto.nombre;
@@ -495,7 +550,7 @@
                 // ======================================
 
                 fondoNuevo.style.backgroundImage =
-                    `url("${foto.foto_url}")`;
+                    `url("${foto.foto_url_b2}")`;
 
 
                 // ======================================
@@ -538,7 +593,7 @@
                 // ======================================
 
                 photo.src =
-                    foto.foto_url;
+                    foto.foto_url_b2;
 
 
                 info.style.opacity =
@@ -576,13 +631,19 @@
         // ==========================================
 
         nuevaImagen.src =
-            foto.foto_url;
+            foto.foto_url_b2;
 
 
         console.log(
             "Mostrando fotografía:",
             foto.nombre
         );
+
+        console.log(
+            "URL B2:",
+            foto.foto_url_b2
+        );
+
     }
 
     setInterval(() => {
